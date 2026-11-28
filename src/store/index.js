@@ -467,34 +467,6 @@ export default new Vuex.Store({
                 value: 'GPIO_NUM_10',
             },
             {
-                text: 'GPIO 11',
-                value: 'GPIO_NUM_11',
-            },
-            {
-                text: 'GPIO 12',
-                value: 'GPIO_NUM_12',
-            },
-            {
-                text: 'GPIO 13',
-                value: 'GPIO_NUM_13',
-            },
-            {
-                text: 'GPIO 14',
-                value: 'GPIO_NUM_14',
-            },
-            {
-                text: 'GPIO 15',
-                value: 'GPIO_NUM_15',
-            },
-            {
-                text: 'GPIO 16',
-                value: 'GPIO_NUM_16',
-            },
-            {
-                text: 'GPIO 17',
-                value: 'GPIO_NUM_17',
-            },
-            {
                 text: 'GPIO 18',
                 value: 'GPIO_NUM_18',
             },
