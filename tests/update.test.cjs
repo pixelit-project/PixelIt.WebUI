@@ -4,7 +4,9 @@ const vm = require('vm');
 const path = require('path');
 const context = { DownloadStats: {}, ButtonCondition: {},
     setTimeout: callback => { context.timer = callback; return 1; }, clearTimeout() {},
-    AbortController, fetch: async () => ({ ok: false, status: 403 }),
+    AbortController, Uint8Array,
+    File: class { constructor(parts, name) { this.name = name; this.size = parts[0].size; } },
+    fetch: async () => ({ ok: false, status: 403 }),
     FormData: class { append(kind, file) { this.kind = kind; this.file = file; } },
     XMLHttpRequest: class {
         constructor() { this.upload = {}; context.request = this; }
@@ -89,5 +91,67 @@ const file = { name: 'firmware_v2.5.6_ESP32_ulanzi.bin', size: 100 };
     context.component.watch.sockedIsConnected.call(e, true); assert.equal(e.updateStatus, 'connected');
     e.startUpdate(); r = context.request; r.status = 200; r.responseText = 'OK'; r.onload(); context.timer(); assert.equal(e.updateStatus, 'error');
     e.$demoMode = true; assert(!e.canUpdate);
+    const direct = create();
+    direct.$store.state.gitReleases = [{ version: '2.5.6', fwdownloads: [asset] }];
+    assert.equal(direct.directAsset, asset);
+    assert.equal(direct.directUpdateBlocked, '');
+    direct.$store.state.version = '2.5.6';
+    assert.equal(direct.directAsset, null, 'Do not offer to reinstall the current version');
+    assert(direct.directUpdateBlocked.includes('up to date'));
+    direct.$store.state.version = '2.5.7';
+    assert.equal(direct.directAsset, null, 'Do not offer to downgrade');
+    direct.$store.state.version = '2.5.5';
+    direct.prepareDirectUpdate();
+    assert(direct.updateDialog);
+    assert(!direct.pendingFile);
+    context.request = null;
+    await direct.startUpdate();
+    assert.equal(direct.updateStatus, 'error');
+    assert(direct.updateMessage.includes('manually'));
+    assert.equal(context.request, null, 'Missing Docs asset cannot start a device upload');
+
+    const image = header => ({
+        size: 100,
+        slice: () => ({ arrayBuffer: async () => Uint8Array.of(header).buffer }),
+    });
+    context.fetch = async () => ({ ok: true, blob: async () => image(0x3c) });
+    direct.prepareDirectUpdate();
+    await direct.startUpdate();
+    assert.equal(context.request, null, 'Reject a download without an ESP firmware header');
+
+    let finish;
+    let downloadCount = 0;
+    context.fetch = url => {
+        assert.equal(url, `https://pixelit-project.github.io/pixelit_flasher/firmware/${file.name}`);
+        downloadCount++;
+        return new Promise(resolve => { finish = resolve; });
+    };
+    direct.prepareDirectUpdate();
+    const pending = direct.startUpdate();
+    assert.equal(direct.updateStatus, 'downloading');
+    assert(!direct.canUpdate);
+    await direct.startUpdate();
+    assert.equal(downloadCount, 1);
+    assert.equal(context.request, null, 'Wait until the full firmware has arrived');
+    finish({ ok: true, blob: async () => image(0xe9) });
+    await pending;
+    assert.equal(context.request.url, 'http://pixelit.local/update');
+    assert.equal(context.request.data.kind, 'firmware');
+    assert.equal(context.request.data.file.name, file.name);
+
+    const disconnect = create();
+    disconnect.$store.state.gitReleases = direct.$store.state.gitReleases;
+    disconnect.prepareDirectUpdate();
+    context.request = null;
+    const interrupted = disconnect.startUpdate();
+    disconnect.$store.state.socket.isConnected = false;
+    finish({ ok: true, blob: async () => image(0xe9) });
+    await interrupted;
+    assert.equal(disconnect.updateStatus, 'error');
+    assert(disconnect.directUpdateBlocked.includes('Connect'));
+    disconnect.$store.state.socket.isConnected = true;
+    disconnect.$store.state.telemetryData = '{"buildSection":"ESP32_generic"}';
+    assert(disconnect.directUpdateBlocked.includes('No matching'));
+    assert.equal(context.request, null);
     console.log('Update checks passed');
 })().catch(error => { console.error(error); process.exitCode = 1; });
