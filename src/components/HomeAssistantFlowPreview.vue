@@ -3,7 +3,7 @@
         <BmpCanvas v-if="preview" :bmp="preview" width="256" height="64" flush pixel-grid
             class="ha-flow-matrix" role="img" aria-label="Example Home Assistant screen" />
         <p class="text-caption text-center mb-2">
-            Example preview<span v-if="unavailable"> · Icon #{{ example.iconId }} unavailable</span>
+            Example preview<span v-if="unavailable"> · Gallery icon unavailable</span>
         </p>
     </div>
 </template>
@@ -15,6 +15,19 @@ import { galleryMetadata } from '../utils/galleryCompatibility';
 import { galleryScreenBlock } from '../utils/galleryScreenSource';
 import { loadGalleryCatalog } from '../utils/galleryCatalog';
 
+const missingIcon = {
+    animated: false,
+    block: {
+        size: { width: 8, height: 8 },
+        position: { x: 0, y: 0 },
+        data: Array.from({ length: 64 }, (_, index) => {
+            const x = index % 8;
+            const y = Math.floor(index / 8);
+            return x === y || x + y === 7 ? 0xf800 : 0;
+        }),
+    },
+};
+
 export default {
     name: 'HomeAssistantFlowPreview',
     components: { BmpCanvas },
@@ -22,9 +35,11 @@ export default {
         example: { type: Object, required: true },
     },
     data() {
-        return { icon: null, unavailable: false };
+        const unavailable = this.example.iconRequested === true;
+        return { icon: unavailable ? missingIcon : null, unavailable };
     },
     computed: {
+        iconIds() { return this.example.iconIds || (this.example.iconId === undefined ? [] : [this.example.iconId]); },
         preview() {
             if (this.example.screen) return flowPreview({ screen: this.example.screen });
             const screen = {};
@@ -38,7 +53,7 @@ export default {
         },
     },
     mounted() {
-        if (this.example.iconId === undefined) return;
+        if (!this.iconIds.length) return;
         if (typeof IntersectionObserver === 'undefined') {
             this.loadIcon();
             return;
@@ -56,26 +71,32 @@ export default {
     },
     methods: {
         async loadIcon() {
-            const { iconId, iconAnimationDelay, iconLimitLoops } = this.example;
+            const { iconAnimationDelay, iconLimitLoops } = this.example;
             try {
                 const catalog = await loadGalleryCatalog(this.$store, this.$apiServerBaseURL);
                 if (this.disposed) return;
-                const item = catalog.find(bitmap => Number(bitmap.id) === iconId);
-                if (!item) {
-                    this.unavailable = true;
-                    return;
-                }
-                const metadata = galleryMetadata(item);
                 const limits = { frames: 28, pixels: 1792 };
-                if (!metadata.valid || metadata.frames * metadata.width * metadata.height > limits.pixels) {
-                    throw new Error('Invalid Gallery icon.');
+                for (const iconId of this.iconIds) {
+                    const item = catalog.find(bitmap => Number(bitmap.id) === iconId);
+                    if (!item) continue;
+                    const metadata = galleryMetadata(item);
+                    if (!metadata.valid || metadata.frames * metadata.width * metadata.height > limits.pixels) continue;
+                    const animated = metadata.frames > 1;
+                    try {
+                        const block = galleryScreenBlock(item, animated, limits, iconAnimationDelay);
+                        if (animated) block.limitLoops = iconLimitLoops;
+                        this.icon = { animated, block };
+                        return;
+                    } catch {
+                        // Try the next icon if this candidate contains invalid pixels.
+                    }
                 }
-                const animated = metadata.frames > 1;
-                const block = galleryScreenBlock(item, animated, limits, iconAnimationDelay);
-                if (animated) block.limitLoops = iconLimitLoops;
-                this.icon = { animated, block };
             } catch {
-                if (!this.disposed) this.unavailable = true;
+                // A catalogue request failure uses the same missing-icon fallback.
+            }
+            if (!this.disposed) {
+                this.icon = missingIcon;
+                this.unavailable = true;
             }
         },
     },

@@ -212,8 +212,7 @@ and manual PixelIt text alerts. A matching PixelIt.API provides the catalogue,
 votes and moderation. Connect a PixelIt to check compatibility, vote or send a
 screen. Use **Contribute a flow** to submit the current JSON Designer draft,
 a supported JSON or YAML file, or paste the configuration from the clipboard
-using the default source. Universal screens are published after validation.
-Native flows are reviewed before publication.
+using the default source. Universal and native flows are published after validation.
 
 The **JSON** export is the screen payload for HTTP `POST /api/screen` or the
 MQTT topic `<MasterTopic>/setScreen`. The separate **Open a copy in JSON Designer**

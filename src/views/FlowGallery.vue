@@ -23,70 +23,72 @@
         <v-alert v-if="error" type="error" text>{{ error }} <v-btn text @click="load(false)">Retry</v-btn></v-alert>
         <v-progress-linear v-if="loading" indeterminate aria-label="Loading flows" />
         <p v-if="!loading && !error && !visible.length">No matching flows found.</p>
-        <div class="flow-grid" :style="{ '--flow-wide-columns': Math.max(1, Math.min(visible.length, 4)) }">
-            <v-card v-for="flow in visible" :key="flow.id" class="ui-panel gallery-card flow-card">
-                <v-card-title class="flow-card-heading">
-                    <span class="flow-card-name" :title="flow.name">{{ flow.name }}</span>
-                    <v-chip small outlined>{{ flowTypeLabel(flow) }}</v-chip>
-                </v-card-title>
-                <v-card-text class="flow-card-content">
-                    <BmpCanvas v-if="flow.preview" :bmp="flow.preview" width="256" height="64" flush pixel-grid class="flow-preview" />
-                    <HomeAssistantFlowPreview v-else-if="flow.recipe && flow.recipe.preview" :example="flow.recipe.preview" />
-                    <p>{{ flow.description }}</p>
-                    <details v-if="problems[flow.id]">
-                        <summary>Not compatible</summary>{{ problems[flow.id] }}
-                    </details>
-                    <div class="flow-rating">
-                        <div class="gallery-rating-controls" role="group" :aria-label="'Rating for ' + flow.name"
-                            :aria-describedby="ratingHint ? 'flow-rating-hint-' + flow.id : null">
-                            <v-btn v-if="ratingId !== flow.id" text small class="gallery-rate-button"
-                                :disabled="!ratingUuid || savingRating"
-                                :title="flow.myRating ? 'Edit your vote: ' + flow.myRating + ' stars' : 'Rate flow'"
-                                :aria-label="'Rate ' + flow.name" @click="ratingId = flow.id">
-                                <span class="d-sr-only">{{ Number(flow.average).toFixed(1) }} out of 5 stars. {{ voteLabel(flow) }}</span>
-                                <span class="gallery-rating-stars" aria-hidden="true">
-                                    <span v-for="star in 5" :key="star" class="gallery-rating-star">
-                                        <v-icon class="gallery-community-icon">mdi-star-outline</v-icon>
-                                        <v-icon class="gallery-community-icon" :style="{ clipPath: starClip(flow.average, star) }">mdi-star</v-icon>
+        <div class="flow-grid">
+            <GalleryViewportItem v-for="flow in visible" :key="flow.id"
+                :pinned="ratingId === flow.id || openReportId === flow.id || (selected && selected.id === flow.id)">
+                <v-card class="ui-panel gallery-card flow-card">
+                    <v-card-title class="flow-card-heading">
+                        <span class="flow-card-name" :title="flow.name">{{ flow.name }}</span>
+                        <v-chip small outlined>{{ flowTypeLabel(flow) }}</v-chip>
+                    </v-card-title>
+                    <v-card-text class="flow-card-content">
+                        <FlowCardPreview :flow="flow" />
+                        <p>{{ flow.description }}</p>
+                        <details v-if="problems[flow.id]">
+                            <summary>Not compatible</summary>{{ problems[flow.id] }}
+                        </details>
+                        <div class="flow-rating">
+                            <div class="gallery-rating-controls" role="group" :aria-label="'Rating for ' + flow.name"
+                                :aria-describedby="ratingHint ? 'flow-rating-hint-' + flow.id : null">
+                                <v-btn v-if="ratingId !== flow.id" text small class="gallery-rate-button"
+                                    :disabled="!ratingUuid || savingRating"
+                                    :title="flow.myRating ? 'Edit your vote: ' + flow.myRating + ' stars' : 'Rate flow'"
+                                    :aria-label="'Rate ' + flow.name" @click="ratingId = flow.id">
+                                    <span class="d-sr-only">{{ Number(flow.average).toFixed(1) }} out of 5 stars. {{ voteLabel(flow) }}</span>
+                                    <span class="gallery-rating-stars" aria-hidden="true">
+                                        <span v-for="star in 5" :key="star" class="gallery-rating-star">
+                                            <v-icon class="gallery-community-icon">mdi-star-outline</v-icon>
+                                            <v-icon class="gallery-community-icon" :style="{ clipPath: starClip(flow.average, star) }">mdi-star</v-icon>
+                                        </span>
                                     </span>
-                                </span>
-                            </v-btn>
-                            <div v-else class="gallery-rating-editor" role="group" :aria-label="'Choose your rating for ' + flow.name">
-                                <v-btn v-for="star in 5" :key="star" icon small color="primary" :disabled="savingRating || !ratingUuid"
-                                    :aria-label="star + (star === 1 ? ' star' : ' stars')" :aria-pressed="flow.myRating === star" @click="rate(flow, star)">
-                                    <v-icon small aria-hidden="true">{{ flow.myRating >= star ? 'mdi-star' : 'mdi-star-outline' }}</v-icon>
                                 </v-btn>
-                                <v-btn icon small aria-label="Cancel rating" title="Cancel rating" @click="ratingId = null">
-                                    <v-icon small aria-hidden="true">mdi-close</v-icon>
-                                </v-btn>
+                                <div v-else class="gallery-rating-editor" role="group" :aria-label="'Choose your rating for ' + flow.name">
+                                    <v-btn v-for="star in 5" :key="star" icon small color="primary" :disabled="savingRating || !ratingUuid"
+                                        :aria-label="star + (star === 1 ? ' star' : ' stars')" :aria-pressed="flow.myRating === star" @click="rate(flow, star)">
+                                        <v-icon small aria-hidden="true">{{ flow.myRating >= star ? 'mdi-star' : 'mdi-star-outline' }}</v-icon>
+                                    </v-btn>
+                                    <v-btn icon small aria-label="Cancel rating" title="Cancel rating" @click="ratingId = null">
+                                        <v-icon small aria-hidden="true">mdi-close</v-icon>
+                                    </v-btn>
+                                </div>
                             </div>
+                            <div v-if="ratingHint" :id="'flow-rating-hint-' + flow.id" class="gallery-rating-hint">{{ ratingHint }}</div>
+                            <p class="gallery-summary">{{ voteLabel(flow) }}</p>
                         </div>
-                        <div v-if="ratingHint" :id="'flow-rating-hint-' + flow.id" class="gallery-rating-hint">{{ ratingHint }}</div>
-                        <p class="gallery-summary">{{ voteLabel(flow) }}</p>
-                    </div>
-                </v-card-text>
-                <div class="gallery-footer">
-                    <v-btn text small class="gallery-copy" @click="copy(String(flow.id), 'Flow ID')"
-                        :title="'Copy ID ' + flow.id" :aria-label="'Copy ID ' + flow.id">
-                        <span>#{{ flow.id }}</span><v-icon small right>mdi-content-copy</v-icon>
-                    </v-btn>
-                    <div class="gallery-report">
-                        <ButtonBMPReport compact flow :bmp="flow" />
-                    </div>
-                    <div class="gallery-actions">
-                        <v-btn icon title="More information" aria-label="More information" @click="select(flow, 'details')">
-                            <v-icon>mdi-information-outline</v-icon>
+                    </v-card-text>
+                    <div class="gallery-footer">
+                        <v-btn text small class="gallery-copy" @click="copy(String(flow.id), 'Flow ID')"
+                            :title="'Copy ID ' + flow.id" :aria-label="'Copy ID ' + flow.id">
+                            <span>#{{ flow.id }}</span><v-icon small right>mdi-content-copy</v-icon>
                         </v-btn>
-                        <v-btn v-if="flow.preview" icon color="primary" title="Send to PixelIt" aria-label="Send to PixelIt"
-                            :disabled="!limits || !!problems[flow.id] || sending" @click="send(flow)">
-                            <v-icon>mdi-arrow-right-circle-outline</v-icon>
-                        </v-btn>
-                        <v-btn icon title="Export flow" aria-label="Export flow" @click="select(flow, 'export')">
-                            <v-icon>mdi-tray-arrow-down</v-icon>
-                        </v-btn>
+                        <div class="gallery-report">
+                            <ButtonBMPReport compact flow :bmp="flow" @dialog-change="openReportId = $event ? flow.id : null" />
+                        </div>
+                        <div class="gallery-actions">
+                            <v-btn icon title="More information" aria-label="More information" @click="select(flow, 'details')">
+                                <v-icon>mdi-information-outline</v-icon>
+                            </v-btn>
+                            <v-btn v-if="!isNativeHomeAssistant(flow)" icon color="primary" title="Send to PixelIt" aria-label="Send to PixelIt"
+                                :disabled="!limits || !!problems[flow.id] || sending" @click="send(flow)">
+                                <v-icon>mdi-arrow-right-circle-outline</v-icon>
+                            </v-btn>
+                            <v-btn icon title="Export flow" aria-label="Export flow" @click="select(flow, 'export')">
+                                <v-icon>mdi-tray-arrow-down</v-icon>
+                            </v-btn>
+                        </div>
                     </div>
-                </div>
-            </v-card>
+                </v-card>
+            </GalleryViewportItem>
         </div>
         <div v-show="more" ref="moreFlows" class="text-center mt-4">
             <v-btn text :loading="loading" @click="load(true)">Load more</v-btn>
@@ -100,10 +102,9 @@
                 </v-card-title>
                 <v-card-text>
                     <template v-if="selectionMode === 'details'">
-                        <BmpCanvas v-if="selected.preview" :bmp="selected.preview" width="256" height="64" flush pixel-grid class="flow-preview" />
-                        <HomeAssistantFlowPreview v-else-if="selected.recipe && selected.recipe.preview" :example="selected.recipe.preview" />
+                        <FlowCardPreview :flow="selected" />
                         <p>{{ selected.description }}</p>
-                        <p>Flow #{{ selected.id }} · {{ selected.author }} · {{ String(selected.createdAt).slice(0, 10) }}{{ selected.preview ? ' · 32 × 8' : '' }}</p>
+                        <p>Flow #{{ selected.id }} · {{ selected.author }} · {{ String(selected.createdAt).slice(0, 10) }}{{ !isNativeHomeAssistant(selected) ? ' · 32 × 8' : '' }}</p>
                     </template>
                     <template v-if="isNativeHomeAssistant(selected)">
                         <p v-if="selected.recipe.kind === 'choose'">This older entry is a Choose option. Add it to a full Home Assistant automation before use and replace light.pixelit with your display.</p>
@@ -166,7 +167,14 @@
                             placeholder="Paste JSON or Home Assistant YAML" @input="submitError = ''"
                             @hook:mounted="labelCodeEditor('pasteEditor', 'flow-paste-configuration', 'flow-import-formats flow-import-note')" />
                     </div>
-                    <p class="text-caption mb-0">Universal screens appear in the gallery after validation. Native flows are reviewed before publication.</p>
+                    <div v-if="contributionPreview" class="mb-3">
+                        <FlowCardPreview :flow="contributionPreview" />
+                    </div>
+                    <v-btn v-else-if="canPreviewContribution" small outlined color="primary" class="mb-3"
+                        :loading="previewLoading" :disabled="submitting" @click="previewContribution">Preview flow</v-btn>
+                    <p v-if="previewUnavailable" class="text-caption">This flow has no single screen to preview.</p>
+                    <v-alert v-if="previewError" type="error" text role="alert">{{ previewError }}</v-alert>
+                    <p class="text-caption mb-0">New flows appear in the gallery after validation.</p>
                     <v-alert v-if="clipboardError || submitError" type="error" text role="alert" class="mt-3 mb-0">
                         {{ clipboardError || submitError }}
                     </v-alert>
@@ -186,13 +194,13 @@ import { PrismEditor } from 'vue-prism-editor';
 import { highlight, languages, util } from 'prismjs/components/prism-core';
 import 'prismjs/components/prism-json';
 import 'prismjs/components/prism-yaml';
-import BmpCanvas from '../components/BmpCanvas';
 import ButtonBMPReport from '../components/ButtonBMPReport';
-import HomeAssistantFlowPreview from '../components/HomeAssistantFlowPreview';
+import FlowCardPreview from '../components/FlowCardPreview';
+import GalleryViewportItem from '../components/GalleryViewportItem';
 import { copyToClipboard } from '../utils/clipboard';
 import { notify } from '../utils/feedback';
 import { galleryDeviceLimits } from '../utils/galleryCompatibility';
-import { exportFlow, flowCommand, flowPreview, importFlowSource, isNativeHomeAssistant } from '../utils/flowGallery';
+import { exportFlow, flowCommand, importFlowSource, isNativeHomeAssistant } from '../utils/flowGallery';
 
 const preferences = 'pixelit-flow-gallery-filters-v1';
 const formats = [
@@ -223,7 +231,7 @@ const motions = [
 
 export default {
     name: 'FlowGallery',
-    components: { BmpCanvas, ButtonBMPReport, HomeAssistantFlowPreview, PrismEditor },
+    components: { ButtonBMPReport, FlowCardPreview, GalleryViewportItem, PrismEditor },
     data() {
         let saved = {};
         try {
@@ -239,7 +247,8 @@ export default {
             sorts, flowTypes, motions, formats, flows: [], more: false, error: '', loading: false,
             selected: null, selectionMode: 'details', format: 'json',
             contributing: false, submitting: false, submitError: '', form: {},
-            savingRating: false, ratingId: null, sending: false,
+            remotePreview: null, previewLoading: false, previewError: '', previewUnavailable: false,
+            savingRating: false, ratingId: null, openReportId: null, sending: false,
             sources: [
                 { text: 'Paste from clipboard', value: 'clipboard' },
                 { text: 'Use JSON Designer draft', value: 'draft' },
@@ -281,15 +290,32 @@ export default {
             }
         },
         exportLanguage() { return isNativeHomeAssistant(this.selected) ? 'YAML' : 'JSON'; },
-        clipboardError() {
-            if (this.form.source !== 'clipboard' || !this.form.json.trim()) return '';
+        clipboardInput() {
+            if (this.form.source !== 'clipboard' || !this.form.json.trim()) return {};
             try {
-                if (new TextEncoder().encode(this.form.json).length > 65536) return 'Paste up to 64 KB of JSON or YAML.';
-                importFlowSource(this.form.json);
-                return '';
+                if (new TextEncoder().encode(this.form.json).length > 65536) return { error: 'Paste up to 64 KB of JSON or YAML.' };
+                const data = importFlowSource(this.form.json);
+                if (data.screen) flowCommand(data, { frames: 65535, pixels: 12288 });
+                return { data };
             } catch (error) {
-                return error instanceof SyntaxError ? 'Check the JSON syntax and try again.' : error.message;
+                return { error: error instanceof SyntaxError ? 'Check the JSON syntax and try again.' : error.message };
             }
+        },
+        clipboardError() { return this.clipboardInput.error; },
+        contributionPreview() {
+            if (!this.contributing) return null;
+            if (this.form.source === 'draft') {
+                try {
+                    return this.draftContribution();
+                } catch {
+                    return null;
+                }
+            }
+            const { data } = this.clipboardInput;
+            return data?.screen ? data : this.remotePreview;
+        },
+        canPreviewContribution() {
+            return Boolean(this.form.source === 'file' ? this.form.file : this.clipboardInput.data);
         },
         exportError() { return this.output.error; },
         exportText() { return this.output.text || ''; },
@@ -301,6 +327,12 @@ export default {
         sort() { this.savePreferences(); this.reloadSoon(); },
         showIncompatible() { this.savePreferences(); },
         ratingUuid() { this.ratingId = null; this.reloadSoon(); },
+        'form.source': 'clearContributionPreview',
+        'form.json': 'clearContributionPreview',
+        'form.file': 'clearContributionPreview',
+        contributing(open) {
+            if (!open) this.clearContributionPreview();
+        },
     },
     created() { this.load(false); },
     mounted() {
@@ -317,6 +349,7 @@ export default {
         this.moreObserver?.disconnect();
         this.listRequest?.abort();
         this.submitRequest?.abort();
+        this.previewRequest?.abort();
         this.voteRequest?.abort();
     },
     methods: {
@@ -369,8 +402,7 @@ export default {
                 const result = await this.request('?' + query, { headers, signal: controller.signal });
                 if (controller.signal.aborted) return;
                 const seen = new Set(this.flows.map(flow => flow.id));
-                const list = result.flows.filter(flow => !seen.has(flow.id)).map(flow =>
-                    Object.freeze({ ...flow, preview: flowPreview(flow) }));
+                const list = result.flows.filter(flow => !seen.has(flow.id)).map(flow => Object.freeze(flow));
                 this.flows = [...this.flows, ...list];
                 this.offset += result.flows.length;
                 this.more = result.more;
@@ -475,6 +507,54 @@ export default {
             this.submitError = '';
             this.contributing = true;
         },
+        clearContributionPreview() {
+            this.previewRequest?.abort();
+            this.remotePreview = null;
+            this.previewLoading = false;
+            this.previewError = '';
+            this.previewUnavailable = false;
+        },
+        draftContribution() {
+            const { screen, envelope, duration, format } = this.$store.state.screenDesigner;
+            const payload = format === 'websocket' ? { ...envelope, setScreen: screen, forcedDuration: duration } : screen;
+            const data = importFlowSource(JSON.stringify(payload));
+            flowCommand(data, { frames: 65535, pixels: 12288 });
+            return data;
+        },
+        async contributionInput() {
+            if (this.form.source === 'draft') return this.draftContribution();
+            if (this.form.source === 'clipboard') {
+                if (!this.clipboardInput.data) throw new Error(this.clipboardError || 'Paste JSON or Home Assistant YAML before submitting.');
+                return this.clipboardInput.data;
+            }
+            const { file } = this.form;
+            if (!file || file.size > 65536) throw new Error('Select a JSON or YAML file of up to 64 KB.');
+            const data = importFlowSource(await file.text());
+            if (data.screen) flowCommand(data, { frames: 65535, pixels: 12288 });
+            return data;
+        },
+        async previewContribution() {
+            if (this.previewLoading || this.submitting) return;
+            this.clearContributionPreview();
+            const controller = new AbortController();
+            this.previewRequest = controller;
+            this.previewLoading = true;
+            try {
+                const data = await this.contributionInput();
+                if (controller.signal.aborted) return;
+                const result = data.screen ? { flow: data } : await this.request('/preview', {
+                    method: 'POST', signal: controller.signal, headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(data),
+                });
+                if (controller.signal.aborted) return;
+                this.remotePreview = result.flow;
+                this.previewUnavailable = !result.flow;
+            } catch (error) {
+                if (!controller.signal.aborted) this.previewError = error instanceof SyntaxError ? 'Check the JSON syntax and try again.' : error.message;
+            } finally {
+                if (!controller.signal.aborted) this.previewLoading = false;
+            }
+        },
         async submit() {
             if (this.submitting || this.$demoMode || this.clipboardError) return;
             this.submitError = '';
@@ -482,24 +562,10 @@ export default {
             this.submitRequest = controller;
             this.submitting = true;
             try {
-                const { name, author, description, source, file, json } = this.form;
+                const { name, author, description } = this.form;
                 if (!name.trim() || !author.trim() || !description.trim()) throw new Error('Enter a name, author and description.');
                 if (author.trim().length > 64) throw new Error('Use an author name with up to 64 characters.');
-                let input;
-                if (source === 'file') {
-                    if (!file || file.size > 65536) throw new Error('Select a JSON or YAML file of up to 64 KB.');
-                    input = await file.text();
-                } else if (source === 'clipboard') {
-                    if (!json.trim()) throw new Error('Paste JSON or Home Assistant YAML before submitting.');
-                    if (new TextEncoder().encode(json).length > 65536) throw new Error('Paste up to 64 KB of JSON or YAML.');
-                    input = json;
-                } else {
-                    const { screen, envelope, duration, format } = this.$store.state.screenDesigner;
-                    const payload = format === 'websocket' ? { ...envelope, setScreen: screen, forcedDuration: duration } : screen;
-                    input = JSON.stringify(payload);
-                }
-                const data = importFlowSource(input);
-                if (data.screen) flowCommand(data, { frames: 65535, pixels: 12288 });
+                const data = await this.contributionInput();
                 const result = await this.request('', {
                     method: 'POST', signal: controller.signal, headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ name, author, description, ...data }),
@@ -507,7 +573,7 @@ export default {
                 if (!controller.signal.aborted) {
                     this.contributing = false;
                     if (result.status === 'published') {
-                        notify('Screen published in the Flow Gallery.', 'success');
+                        notify('Flow published in the Flow Gallery.', 'success');
                         await this.load(false);
                     } else {
                         notify('Flow submitted for review.', 'success');
@@ -543,13 +609,13 @@ export default {
 .flow-contribute { margin-inline-start: auto; }
 .flow-page { container: flow-page / inline-size; }
 .flow-grid {
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
     grid-auto-rows: 1fr;
 }
 @container flow-page (min-width: 1156px) {
-    .flow-grid { grid-template-columns: repeat(var(--flow-wide-columns), minmax(0, 1fr)); }
+    .flow-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
-.app-page .flow-grid > .flow-card {
+.app-page .flow-grid .flow-card {
     display: flex;
     flex-direction: column;
     min-width: 0;
@@ -557,7 +623,6 @@ export default {
     padding: 18px;
     container: gallery-card / inline-size;
 }
-.flow-grid > .flow-card:only-child { width: min(100%, 430px); }
 .flow-card > .flow-card-heading {
     display: grid;
     justify-items: start;
@@ -581,15 +646,6 @@ export default {
 .flow-card > .gallery-footer { margin-top: 4px; }
 @media (max-width: 599px) {
     .flow-grid { grid-auto-rows: auto; }
-}
-.flow-preview {
-    display: block;
-    width: 100%;
-    height: auto;
-    max-width: 384px;
-    margin: 0 auto 8px;
-    background: #111820;
-    image-rendering: pixelated;
 }
 .flow-code-editor { max-height: 280px; overflow: auto; }
 </style>

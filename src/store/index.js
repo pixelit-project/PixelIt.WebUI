@@ -124,7 +124,7 @@ export default new Vuex.Store({
                 page: '/gallery',
             },
             {
-                title: 'Flow Gallery',
+                title: 'Flow Gallery (Beta)',
                 icon: 'mdi-sitemap-outline',
                 page: '/flows',
             },
