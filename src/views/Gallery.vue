@@ -37,7 +37,8 @@
                     <v-card class="ui-panel gallery-card" elevation="2">
                         <div class="gallery-title" :title="bmp.name">{{ bmp.name }}</div>
                         <div class="gallery-preview">
-                            <BmpCanvas v-if="metadata(bmp).valid" :bmp="bmp" />
+                            <BmpCanvas v-if="metadata(bmp).valid" :bmp="bmp"
+                                :class="{ 'gallery-preview-icon': metadata(bmp).width === 8 && metadata(bmp).height === 8 }" />
                         </div>
                         <div>
                             <div class="gallery-rating-controls" role="group" :aria-label="'Rating for ' + bmp.name"
@@ -534,10 +535,10 @@ async function requestRatings(baseURL, uuid, vote) {
     min-width: 0;
 }
 .gallery-preview canvas {
-    max-width: 100%;
     max-height: 150px;
-    object-fit: contain;
-    image-rendering: pixelated;
+}
+.gallery-preview .gallery-preview-icon {
+    width: 130px;
 }
 .gallery-compatibility {
     text-align: center;
@@ -614,13 +615,4 @@ async function requestRatings(baseURL, uuid, vote) {
     }
 }
 
-canvas {
-    padding-left: 0;
-    padding-right: 0;
-    margin-left: auto;
-    margin-right: auto;
-    display: block;
-    border: 1px solid;
-    border-color: grey;
-}
 </style>
